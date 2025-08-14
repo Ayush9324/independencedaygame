@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gandhi Ji Runner - Independence Day Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #ff9933, #ffffff, #138808);
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        
+        .game-container {
+            text-align: center;
+            position: relative;
+        }
+        
+        #gameCanvas {
+            border: 3px solid #ff9933;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(255, 153, 51, 0.5);
+            background: linear-gradient(to bottom, #87CEEB, #98FB98);
+        }
+        
+        .game-info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #333;
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(255, 255, 255, 0.8);
+        }
+        
+        .controls {
+            margin-top: 20px;
+            color: #333;
+            font-size: 16px;
+            text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.8);
+        }
+        
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        .game-over h2 {
+            color: #ff6b6b;
+            margin-bottom: 20px;
+        }
+        
+        .restart-btn {
+            background: linear-gradient(45deg, #ff9933, #ff6b6b);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        .restart-btn:hover {
+            transform: scale(1.05);
+        }
+        
+        /* Mobile Controls */
+        .mobile-controls {
+            display: none;
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            gap: 20px;
+        }
+        
+        .control-btn {
+            width: 60px;
+            height: 60px;
+            border: none;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #ff9933, #ff6b6b);
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            transition: all 0.2s;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        
+        .control-btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .control-btn.left {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+        }
+        
+        .control-btn.right {
+            background: linear-gradient(45deg, #2196F3, #1976D2);
+        }
+        
+        /* Show mobile controls on mobile devices */
+        @media (max-width: 768px) {
+            .mobile-controls {
+                display: flex;
+            }
+            
+            .controls {
+                display: none;
+            }
+            
+            #gameCanvas {
+                width: 100%;
+                max-width: 400px;
+                height: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="game-info">
+            <div>Score: <span id="score">0</span></div>
+            <div>Flags: <span id="flags">0</span></div>
+            <div>Speed: <span id="speed">1</span></div>
+        </div>
+        <div class="controls">
+            <p>Use ← → arrow keys to move Gandhi Ji</p>
+            <p>Collect Indian flags and avoid obstacles!</p>
+            <p>Developed By Ayush Vishwakarma by vibe coding</p>
+        </div>
+        
+        <!-- Mobile Controls -->
+        <div class="mobile-controls">
+            <button class="control-btn left" id="leftBtn">←</button>
+            <button class="control-btn right" id="rightBtn">→</button>
+        </div>
+        
+        <div class="game-over" id="gameOver">
+            <h2>Game Over!</h2>
+            <p>Final Score: <span id="finalScore">0</span></p>
+            <p>Flags Collected: <span id="finalFlags">0</span></p>
+            <button class="restart-btn" onclick="restartGame()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Game state
+        let gameRunning = true;
+        let score = 0;
+        let flags = 0;
+        let speed = 1;
+        
+        // Player (Gandhi Ji)
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height - 100,
+            width: 40,
+            height: 60,
+            lane: 1, // 0: left, 1: center, 2: right
+            color: '#8B4513'
+        };
+        
+        // Game objects
+        let obstacles = [];
+        let flagCoins = [];
+        let particles = [];
+        
+        // Lane positions
+        const lanes = [canvas.width / 2 - 100, canvas.width / 2, canvas.width / 2 + 100];
+        
+        // Input handling
+        let lastKeyPress = 0;
+        const keyCooldown = 200; // 200ms cooldown between lane switches
+        
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => {
+            const currentTime = Date.now();
+            if (currentTime - lastKeyPress > keyCooldown) {
+                if (e.key === 'ArrowLeft' && player.lane > 0) {
+                    player.lane--;
+                    player.x = lanes[player.lane];
+                    lastKeyPress = currentTime;
+                } else if (e.key === 'ArrowRight' && player.lane < 2) {
+                    player.lane++;
+                    player.x = lanes[player.lane];
+                    lastKeyPress = currentTime;
+                }
+            }
+        });
+        
+        // Mobile touch controls
+        const leftBtn = document.getElementById('leftBtn');
+        const rightBtn = document.getElementById('rightBtn');
+        
+        // Touch event handlers
+        function handleLeftTouch() {
+            const currentTime = Date.now();
+            if (currentTime - lastKeyPress > keyCooldown && player.lane > 0) {
+                player.lane--;
+                player.x = lanes[player.lane];
+                lastKeyPress = currentTime;
+            }
+        }
+        
+        function handleRightTouch() {
+            const currentTime = Date.now();
+            if (currentTime - lastKeyPress > keyCooldown && player.lane < 2) {
+                player.lane++;
+                player.x = lanes[player.lane];
+                lastKeyPress = currentTime;
+            }
+        }
+        
+        // Add touch event listeners
+        leftBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleLeftTouch();
+        });
+        
+        rightBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleRightTouch();
+        });
+        
+        // Add click event listeners for desktop testing
+        leftBtn.addEventListener('click', handleLeftTouch);
+        rightBtn.addEventListener('click', handleRightTouch);
+        
+        // Game functions
+        function drawPlayer() {
+            const x = player.x;
+            const y = player.y;
+            
+            // 3D Shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fillRect(x - player.width/2 + 3, y + player.height + 5, player.width, 10);
+            
+            // Gandhi Ji body (dhoti)
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(x - player.width/2, y + 20, player.width, player.height - 20);
+            
+            // Gandhi Ji upper body (kurta)
+            ctx.fillStyle = '#F5DEB3';
+            ctx.fillRect(x - player.width/2, y, player.width, 25);
+            
+            // Gandhi Ji head
+            ctx.fillStyle = '#F5DEB3';
+            ctx.beginPath();
+            ctx.arc(x, y - 15, 18, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Gandhi Ji turban (white cloth wrapped around head)
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(x, y - 25, 12, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Turban details
+            ctx.strokeStyle = '#E0E0E0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(x, y - 25, 8, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Gandhi Ji face features
+            // Eyes
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(x - 6, y - 18, 2, 0, Math.PI * 2);
+            ctx.arc(x + 6, y - 18, 2, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Gandhi Ji iconic round glasses
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x - 8, y - 18, 4, 0, Math.PI * 2);
+            ctx.arc(x + 8, y - 18, 4, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Glasses bridge
+            ctx.beginPath();
+            ctx.moveTo(x - 4, y - 18);
+            ctx.lineTo(x + 4, y - 18);
+            ctx.stroke();
+            
+            // Nose
+            ctx.strokeStyle = '#F5DEB3';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, y - 15);
+            ctx.lineTo(x, y - 10);
+            ctx.stroke();
+            
+            // Mustache
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(x - 8, y - 8, 16, 2);
+            
+            // Gandhi Ji walking stick (lathi)
+            ctx.strokeStyle = '#8B4513';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(x + 30, y + 15);
+            ctx.lineTo(x + 30, y + 55);
+            ctx.stroke();
+            
+            // Stick handle
+            ctx.fillStyle = '#654321';
+            ctx.fillRect(x + 28, y + 12, 4, 8);
+            
+            // Arms
+            ctx.fillStyle = '#F5DEB3';
+            ctx.fillRect(x - player.width/2 - 5, y + 5, 8, 20);
+            ctx.fillRect(x + player.width/2 - 3, y + 5, 8, 20);
+            
+            // Hands
+            ctx.fillStyle = '#F5DEB3';
+            ctx.beginPath();
+            ctx.arc(x - player.width/2 - 1, y + 25, 4, 0, Math.PI * 2);
+            ctx.arc(x + player.width/2 + 1, y + 25, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        function drawFlag(x, y) {
+            // 3D Indian flag with shadow
+            const flagWidth = 35;
+            const flagHeight = 25;
+            
+            // Flag shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fillRect(x + 2, y + 2, flagWidth, flagHeight);
+            
+            // Flag pole shadow
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x - 1, y + 2);
+            ctx.lineTo(x - 1, y + flagHeight + 2);
+            ctx.stroke();
+            
+            // Flag pole (3D effect)
+            ctx.strokeStyle = '#8B4513';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x - 2, y);
+            ctx.lineTo(x - 2, y + flagHeight);
+            ctx.stroke();
+            
+            // Flag pole highlight
+            ctx.strokeStyle = '#A0522D';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x - 3, y);
+            ctx.lineTo(x - 3, y + flagHeight);
+            ctx.stroke();
+            
+            // Saffron stripe with 3D effect
+            ctx.fillStyle = '#FF9933';
+            ctx.fillRect(x, y, flagWidth, flagHeight / 3);
+            
+            // Saffron highlight
+            ctx.fillStyle = '#FFB366';
+            ctx.fillRect(x, y, flagWidth, 2);
+            
+            // White stripe with 3D effect
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(x, y + flagHeight / 3, flagWidth, flagHeight / 3);
+            
+            // White highlight
+            ctx.fillStyle = '#F8F8F8';
+            ctx.fillRect(x, y + flagHeight / 3, flagWidth, 2);
+            
+            // Green stripe with 3D effect
+            ctx.fillStyle = '#138808';
+            ctx.fillRect(x, y + 2 * flagHeight / 3, flagWidth, flagHeight / 3);
+            
+            // Green highlight
+            ctx.fillStyle = '#1A9D0E';
+            ctx.fillRect(x, y + 2 * flagHeight / 3, flagWidth, 2);
+            
+            // Ashoka Chakra (detailed)
+            ctx.strokeStyle = '#000080';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x + flagWidth / 2, y + flagHeight / 2, 4, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Chakra spokes
+            for (let i = 0; i < 24; i++) {
+                const angle = (i * Math.PI) / 12;
+                const startX = x + flagWidth / 2 + Math.cos(angle) * 2;
+                const startY = y + flagHeight / 2 + Math.sin(angle) * 2;
+                const endX = x + flagWidth / 2 + Math.cos(angle) * 4;
+                const endY = y + flagHeight / 2 + Math.sin(angle) * 4;
+                
+                ctx.strokeStyle = '#000080';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(startX, startY);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+            }
+            
+            // Flag border
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, flagWidth, flagHeight);
+        }
+        
+        function drawObstacle(x, y) {
+            // 3D obstacle with shadow
+            const width = 45;
+            const height = 45;
+            
+            // Shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.fillRect(x - width/2 + 3, y + 3, width, height);
+            
+            // Main obstacle body (3D effect)
+            const gradient = ctx.createLinearGradient(x - width/2, y, x + width/2, y + height);
+            gradient.addColorStop(0, '#FF6666');
+            gradient.addColorStop(0.5, '#FF4444');
+            gradient.addColorStop(1, '#CC3333');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(x - width/2, y, width, height);
+            
+            // Top highlight
+            ctx.fillStyle = '#FF8888';
+            ctx.fillRect(x - width/2, y, width, 5);
+            
+            // Warning stripes with 3D effect
+            ctx.fillStyle = '#FFFF00';
+            ctx.fillRect(x - width/2, y + 8, width, 6);
+            ctx.fillStyle = '#FFDD00';
+            ctx.fillRect(x - width/2, y + 8, width, 2);
+            
+            ctx.fillStyle = '#FFFF00';
+            ctx.fillRect(x - width/2, y + 18, width, 6);
+            ctx.fillStyle = '#FFDD00';
+            ctx.fillRect(x - width/2, y + 18, width, 2);
+            
+            ctx.fillStyle = '#FFFF00';
+            ctx.fillRect(x - width/2, y + 28, width, 6);
+            ctx.fillStyle = '#FFDD00';
+            ctx.fillRect(x - width/2, y + 28, width, 2);
+            
+            // Border
+            ctx.strokeStyle = '#CC0000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - width/2, y, width, height);
+        }
+        
+        function drawParticles() {
+            particles.forEach((particle, index) => {
+                ctx.fillStyle = particle.color;
+                ctx.globalAlpha = particle.alpha;
+                ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+                ctx.globalAlpha = 1;
+                
+                particle.x += particle.vx;
+                particle.y += particle.vy;
+                particle.alpha -= 0.02;
+                particle.size -= 0.1;
+                
+                if (particle.alpha <= 0 || particle.size <= 0) {
+                    particles.splice(index, 1);
+                }
+            });
+        }
+        
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 10; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 4,
+                    vy: (Math.random() - 0.5) * 4,
+                    size: Math.random() * 4 + 2,
+                    color: color,
+                    alpha: 1
+                });
+            }
+        }
+        
+        function spawnFlag() {
+            const lane = Math.floor(Math.random() * 3);
+            flagCoins.push({
+                x: lanes[lane],
+                y: -50,
+                width: 35,
+                height: 25,
+                collected: false
+            });
+        }
+        
+        function spawnObstacle() {
+            const lane = Math.floor(Math.random() * 3);
+            obstacles.push({
+                x: lanes[lane],
+                y: -50,
+                width: 45,
+                height: 45
+            });
+        }
+        
+        function updateGame() {
+            if (!gameRunning) return;
+            
+            // Update flags
+            flagCoins.forEach((flag, index) => {
+                flag.y += 3 * speed;
+                
+                // Check collision with player
+                if (!flag.collected && 
+                    flag.x < player.x + player.width/2 &&
+                    flag.x + flag.width > player.x - player.width/2 &&
+                    flag.y < player.y + player.height &&
+                    flag.y + flag.height > player.y) {
+                    flag.collected = true;
+                    flags++;
+                    score += 10;
+                    createParticles(flag.x + flag.width/2, flag.y + flag.height/2, '#FFD700');
+                }
+                
+                // Remove flags that are off screen
+                if (flag.y > canvas.height + 50) {
+                    flagCoins.splice(index, 1);
+                }
+            });
+            
+            // Update obstacles
+            obstacles.forEach((obstacle, index) => {
+                obstacle.y += 3 * speed;
+                
+                // Check collision with player
+                if (obstacle.x < player.x + player.width/2 &&
+                    obstacle.x + obstacle.width > player.x - player.width/2 &&
+                    obstacle.y < player.y + player.height &&
+                    obstacle.y + obstacle.height > player.y) {
+                    gameOver();
+                }
+                
+                // Remove obstacles that are off screen
+                if (obstacle.y > canvas.height + 50) {
+                    obstacles.splice(index, 1);
+                }
+            });
+            
+            // Spawn new objects
+            if (Math.random() < 0.02) spawnFlag();
+            if (Math.random() < 0.01) spawnObstacle();
+            
+            // Increase speed over time (more gradual)
+            if (score % 200 === 0 && score > 0) {
+                speed += 0.05;
+            }
+            
+            // Update UI
+            document.getElementById('score').textContent = score;
+            document.getElementById('flags').textContent = flags;
+            document.getElementById('speed').textContent = speed.toFixed(1);
+        }
+        
+        function drawGame() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw 3D sky gradient
+            const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height - 100);
+            skyGradient.addColorStop(0, '#87CEEB');
+            skyGradient.addColorStop(0.7, '#98FB98');
+            skyGradient.addColorStop(1, '#90EE90');
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height - 100);
+            
+            // Draw 3D road with perspective
+            const roadGradient = ctx.createLinearGradient(0, canvas.height - 100, 0, canvas.height);
+            roadGradient.addColorStop(0, '#696969');
+            roadGradient.addColorStop(1, '#404040');
+            ctx.fillStyle = roadGradient;
+            ctx.fillRect(0, canvas.height - 100, canvas.width, 100);
+            
+            // Draw road texture lines
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([15, 15]);
+            
+            // Perspective lane dividers
+            for (let i = 0; i < 20; i++) {
+                const y = canvas.height - 100 + (i * 5);
+                const width = 200 + (i * 2);
+                
+                ctx.beginPath();
+                ctx.moveTo(canvas.width / 2 - width / 2, y);
+                ctx.lineTo(canvas.width / 2 + width / 2, y);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            
+            // Draw side road markings
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(50, canvas.height - 100);
+            ctx.lineTo(50, canvas.height);
+            ctx.moveTo(canvas.width - 50, canvas.height - 100);
+            ctx.lineTo(canvas.width - 50, canvas.height);
+            ctx.stroke();
+            
+            // Draw game objects
+            drawPlayer();
+            
+            flagCoins.forEach(flag => {
+                if (!flag.collected) {
+                    drawFlag(flag.x - flag.width/2, flag.y);
+                }
+            });
+            
+            obstacles.forEach(obstacle => {
+                drawObstacle(obstacle.x, obstacle.y);
+            });
+            
+            drawParticles();
+        }
+        
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('finalFlags').textContent = flags;
+            document.getElementById('gameOver').style.display = 'block';
+        }
+        
+        function restartGame() {
+            gameRunning = true;
+            score = 0;
+            flags = 0;
+            speed = 1;
+            obstacles = [];
+            flagCoins = [];
+            particles = [];
+            player.lane = 1;
+            player.x = lanes[player.lane];
+            document.getElementById('gameOver').style.display = 'none';
+        }
+        
+        function gameLoop() {
+            updateGame();
+            drawGame();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Start the game
+        gameLoop();
+    </script>
+</body>
+</html>
